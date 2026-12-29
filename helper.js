@@ -152,10 +152,29 @@ async function runWithConcurrencyLimit(data, tasks, limit) {
     return {ok: !failed, data: data};
 };
 
+/**
+ * Format seconds to "99h99m99s" string
+ * @param {string} remTimeInt - remaining time in seconds
+ * @returns {Object} return "99h99m99s" string
+ */
+function formatEta(remTimeInt){
+    if (!Number.isFinite(remTimeInt) || remTimeInt < 0) return '---------';
+    const remTimeSec = remTimeInt > 99*3636+35 ? 99*3636+35 : remTimeInt;
+    
+    const remSec = Math.floor(remTimeSec % 60);
+    const remMin = Math.floor((remTimeSec % 3600) / 60);
+    const remHrs = Math.floor(remTimeSec / 3600);
+    const [remH, remM, remS] = [remHrs, remMin, remSec].map(t => String(t).padStart(2, '0'));
+    const remTimeStr = `${remH}h${remM}m${remS}s`;
+    return remTimeStr;
+}
+
 function printProgressLog(prepText, sentData, fsize){
     readline.cursorTo(process.stdout, 0, null);
     
-    const uploadedBytesSum = Object.values(sentData.parts).reduce((acc, value) => acc + value, 0);
+    const partsData = Object.values(sentData.parts);
+    
+    const uploadedBytesSum = partsData.reduce((acc, value) => acc + value, 0);
     const uploadedBytesStr = filesize(uploadedBytesSum, {standard: 'iec', round: 3, pad: true, separator: '.'});
     const filesizeBytesStr = filesize(fsize, {standard: 'iec', round: 3, pad: true});
     const uploadedBytesFStr = `(${uploadedBytesStr}/${filesizeBytesStr})`;
@@ -164,16 +183,21 @@ function printProgressLog(prepText, sentData, fsize){
     const uploadSpeedStr = filesize(uploadSpeed, {standard: 'si', round: 2, pad: true, separator: '.'}) + '/s';
     
     const remainingTimeInt = Math.max((fsize - uploadedBytesSum) / uploadSpeed, 0);
-    const remainingTimeSec = remainingTimeInt > 99*3636+35 ? 99*3636+35 : remainingTimeInt;
-    const remainingSeconds = Math.floor(remainingTimeSec % 60);
-    const remainingMinutes = Math.floor((remainingTimeSec % 3600) / 60);
-    const remainingHours = Math.floor(remainingTimeSec / 3600);
-    const [remH, remM, remS] = [remainingHours, remainingMinutes, remainingSeconds].map(t => String(t).padStart(2, '0'));
-    const remainingTimeStr = `${remH}h${remM}m${remS}s left...`;
+    const remainingTimeStr = formatEta(remainingTimeInt) + ' left...';
     
     const percentage = Math.floor((uploadedBytesSum / fsize) * 100);
     const percentageFStr = `${percentage}% ${uploadedBytesFStr}`;
     const uploadStatusArr = [percentageFStr, uploadSpeedStr, remainingTimeStr];
+    
+    uploadStatusArr.splice(-1, 0, formatEta(Math.round((Date.now() - sentData.start) / 1000)));
+    
+    if(partsData.length > 1){
+        const partsTotal = partsData.length;
+        const partsNumLen = Math.floor(Math.log10(Math.abs(partsTotal))) + 1;
+        const partsReady = (partsData.filter(value => value > 0).length).toString().padStart(partsNumLen, '0');
+        uploadStatusArr.splice(1, 0, `[${partsReady}/${partsTotal}]`);
+    }
+    
     process.stdout.write(`${prepText}: ${uploadStatusArr.join(', ')}`);
     readline.clearLine(process.stdout, 1);
 }
@@ -300,6 +324,10 @@ async function uploadChunks(app, data, filePath, maxTasks = 10, maxTries = 5) {
     uploadData.maxTries = maxTries;
     
     if(data.uploaded.filter(pStatus => pStatus == false).length > 0){
+        const progressTimer = setInterval(() => {
+            printProgressLog('Uploading', uploadData, data.size);
+        }, 1000);
+        
         for (let partSeq = 0; partSeq < totalChunks; partSeq++) {
             uploadData.parts[partSeq] = 0;
             if(data.uploaded[partSeq]){
@@ -320,6 +348,7 @@ async function uploadChunks(app, data, filePath, maxTasks = 10, maxTries = 5) {
         printProgressLog('Uploading', uploadData, data.size);
         const cMaxTasks = totalChunks > maxTasks ? maxTasks : totalChunks;
         const upload_status = await runWithConcurrencyLimit(data, tasks, cMaxTasks);
+        clearInterval(progressTimer);
         
         console.log();
         externalAbortController.abort();
@@ -356,6 +385,7 @@ function unwrapErrorMessage(err) {
 export {
     getChunkSize,
     hashFile,
+    formatEta,
     uploadChunks,
     unwrapErrorMessage,
 };
