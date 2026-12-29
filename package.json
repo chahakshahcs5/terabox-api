@@ -1,7 +1,7 @@
 {
     "name": "terabox-api",
     "name_ext": "TeraBox API",
-    "version": "2.6.3",
+    "version": "2.9.5",
     "main": "api.js",
     "type": "module",
     "scripts": {
@@ -24,15 +24,15 @@
     },
     "dependencies": {
         "crc-32": "^1.2.2",
-        "filesize": "^11.0.2",
-        "tough-cookie": "^6.0.0",
-        "undici": "^7.18.2"
+        "filesize": "^11.0.35",
+        "tough-cookie": "^6.1.0",
+        "undici": "^8.14.1"
     },
     "devDependencies": {
-        "@eslint/js": "^9.39.1",
+        "@eslint/js": "^10.0.1",
         "docdash": "^2.0.2",
-        "eslint": "^9.39.1",
-        "globals": "^17.0.0",
-        "jsdoc": "^4.0.4"
+        "eslint": "^10.16.0",
+        "globals": "^17.15.0",
+        "jsdoc": "^4.0.5"
     }
 }
